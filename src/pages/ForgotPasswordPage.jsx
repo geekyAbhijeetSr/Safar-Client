@@ -12,6 +12,7 @@ import { useFormik } from 'formik'
 import { Player } from '@lottiefiles/react-lottie-player'
 import forgotPasswordValidation from '../validations/forgotPasswordValidation'
 import { toast } from 'react-hot-toast'
+import { postJson } from '../helper/utils'
 
 function ForgotPasswordPage() {
 	const theme = useTheme()
@@ -25,37 +26,33 @@ function ForgotPasswordPage() {
 			email: '',
 		},
 		validationSchema: forgotPasswordValidation,
-		onSubmit: (values, action) => {
-			;(async () => {
-				const request = () => {
-					return fetch(
+		onSubmit: async (values, action) => {
+			try {
+				await toast.promise(
+					postJson(
 						`${process.env.REACT_APP_API_URL}/auth/forgot-password`,
-						{
-							method: 'POST',
-							headers: {
-								'Content-Type': 'application/json',
-							},
-							body: JSON.stringify(values),
-						}
-					).then(res => res.json())
-				}
-
-				await toast.promise(request(), {
-					loading: 'Sending...',
-					success: res => {
-						if (!res.ok) throw new Error(res.errorMsg)
-						setSuccessMsg(
-							'Please check your email, the password reset link has been sent to your email address.'
-						)
-						action.resetForm()
-						return 'Please check you email!'
-					},
-					error: err => {
-						setSuccessMsg(null)
-						return err.toString().split(': ')[1]
-					},
-				})
-			})()
+						values
+					),
+					{
+						loading: 'Sending...',
+						success: () => {
+							setSuccessMsg(
+								'Please check your email, the password reset link has been sent to your email address.'
+							)
+							action.resetForm()
+							return 'Please check your email!'
+						},
+						error: err => {
+							setSuccessMsg(null)
+							return err?.message || 'Something went wrong. Please try again.'
+						},
+					}
+				)
+			} catch {
+				// Error toast and UI state are already handled by toast.promise
+			} finally {
+				action.setSubmitting(false)
+			}
 		},
 	})
 
@@ -162,6 +159,7 @@ function ForgotPasswordPage() {
 							}}
 							variant='contained'
 							type='submit'
+							disabled={formik.isSubmitting}
 						>
 							Submit
 						</Button>

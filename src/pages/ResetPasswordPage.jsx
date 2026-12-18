@@ -18,6 +18,7 @@ import ResetLinkTokenError from '../components/ResetLinkTokenError'
 import { toast } from 'react-hot-toast'
 import resetPasswordValidation from '../validations/resetPasswordValidation'
 import Loading from '../components/Loading'
+import { postJson } from '../helper/utils'
 
 function ResetPasswordPage() {
 	const theme = useTheme()
@@ -49,35 +50,29 @@ function ResetPasswordPage() {
 			confirm_password: '',
 		},
 		validationSchema: resetPasswordValidation,
-		onSubmit: (values, action) => {
-			;(async () => {
-				const request = () => {
-					return fetch(
+		onSubmit: async (values, action) => {
+			try {
+				await toast.promise(
+					postJson(
 						`${process.env.REACT_APP_API_URL}/auth/reset-password/${token}`,
-						{
-							method: 'POST',
-							headers: {
-								'Content-Type': 'application/json',
-							},
-							body: JSON.stringify(values),
-						}
-					).then(res => res.json())
-				}
-
-				await toast.promise(request(), {
-					loading: 'Processing...',
-					success: res => {
-						if (!res.ok) throw new Error(res.errorMsg)
-
-						setResetPassword(true)
-						action.resetForm()
-						return 'Password has been reset successfully!'
-					},
-					error: err => {
-						return err.toString().split(': ')[1]
-					},
-				})
-			})()
+						values
+					),
+					{
+						loading: 'Processing...',
+						success: () => {
+							setResetPassword(true)
+							action.resetForm()
+							return 'Password has been reset successfully!'
+						},
+						error: err =>
+							err?.message || 'Something went wrong. Please try again.',
+					}
+				)
+			} catch {
+				// Error toast is already handled by toast.promise
+			} finally {
+				action.setSubmitting(false)
+			}
 		},
 	})
 
@@ -93,23 +88,27 @@ function ResetPasswordPage() {
 	}
 
 	useEffect(() => {
+		let active = true
 		;(async () => {
-			if (token) {
-				setVerifyingToken(true)
-				const response = await fetch(
-					`${process.env.REACT_APP_API_URL}/auth/verify-token/${token}`,
-					{
-						method: 'POST',
-					}
-				).then(res => res.json())
-
-				setVerifyingToken(false)
-
-				if (!response.ok) {
-					setErrorMsg(response.errorMsg)
+			if (!token) return
+			setVerifyingToken(true)
+			try {
+				await postJson(
+					`${process.env.REACT_APP_API_URL}/auth/verify-token/${token}`
+				)
+			} catch (err) {
+				if (active) {
+					setErrorMsg(err?.message || 'Something went wrong!')
+				}
+			} finally {
+				if (active) {
+					setVerifyingToken(false)
 				}
 			}
 		})()
+		return () => {
+			active = false
+		}
 	}, [token])
 
 	useEffect(() => {
@@ -419,6 +418,7 @@ function ResetPasswordPage() {
 								}}
 								variant='contained'
 								type='submit'
+								disabled={formik.isSubmitting}
 							>
 								Reset Password
 							</Button>
