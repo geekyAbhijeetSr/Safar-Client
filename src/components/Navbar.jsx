@@ -61,7 +61,9 @@ function Navbar() {
 	}
 
 	const handlePostImageChange = e => {
-		setPostImage(URL.createObjectURL(e.target.files[0]))
+		const file = e.target.files?.[0]
+		if (!file) return
+		setPostImage(URL.createObjectURL(file))
 		setOpenUploadPostModal(true)
 		e.target.value = ''
 	}

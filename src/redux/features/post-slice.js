@@ -54,25 +54,21 @@ export const getProfileUser = createAsyncThunk(
 export const createPost = createAsyncThunk(
 	'post/create',
 	async (payload, thunkAPI) => {
-		let success = false
-		let data
+		try {
+			const data = await toast.promise(createPostRequest(payload), {
+				loading: 'Posting...',
+				success: 'Posted successfully!',
+				error: err =>
+					err?.message || 'Failed to create post. Please try again.',
+			})
 
-		await toast.promise(createPostRequest(payload), {
-			loading: 'Posting...',
-			success: res => {
-				data = res
-				if (!res.ok) throw new Error(res.errorMsg)
-				success = true
-				return 'Posted successfully!'
-			},
-			error: err => {
-				success = false
-				return err.toString().split(': ')[1]
-			},
-		})
-
-		if (success) return data
-		return thunkAPI.rejectWithValue(data)
+			return data
+		} catch (err) {
+			return thunkAPI.rejectWithValue({
+				errorMsg: err?.message || 'Failed to create post',
+				ok: false,
+			})
+		}
 	}
 )
 
@@ -324,16 +320,19 @@ const postSlice = createSlice({
 
 			// createPost request
 			.addCase(createPost.fulfilled, (state, action) => {
+				const newPost = action.payload.post
+
 				if (
-					state.userPosts?.docs &&
-					state.userPosts?.docs[0]?.author._id ===
-						action.payload.post.author._id
+					state.profileUser?._id === newPost.author._id &&
+					Array.isArray(state.userPosts?.docs)
 				) {
-					state.userPosts.docs.unshift(action.payload.post)
+					state.userPosts.docs.unshift(newPost)
 					state.profileUser.noOfPosts++
 				}
 
-				state.globalPosts.docs.unshift(action.payload.post)
+				if (Array.isArray(state.globalPosts?.docs)) {
+					state.globalPosts.docs.unshift(newPost)
+				}
 			})
 
 			// editPost request

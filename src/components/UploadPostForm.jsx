@@ -14,6 +14,7 @@ import getCroppedImg from '../helper/cropImage'
 import { useFormik } from 'formik'
 import postFormValidation from '../validations/postFormValidation'
 import { useDispatch } from 'react-redux'
+import { toast } from 'react-hot-toast'
 import { createPost } from '../redux/features/post-slice'
 
 function UploadPostForm(props) {
@@ -32,9 +33,14 @@ function UploadPostForm(props) {
 			caption: '',
 		},
 		validationSchema: postFormValidation,
-		onSubmit: (values, action) => {
+		onSubmit: async (values, action) => {
+			if (!croppedImage?.blob) {
+				toast.error('Please wait for the image crop to finish and try again.')
+				return
+			}
+
 			const file = new File([croppedImage.blob], 'post-image.jpeg', {
-				type: croppedImage.blob.type,
+				type: croppedImage.blob.type || 'image/jpeg',
 			})
 
 			const formData = new FormData()
@@ -42,13 +48,18 @@ function UploadPostForm(props) {
 			formData.append('location', values.location)
 			formData.append('caption', values.caption)
 
-			dispatch(createPost(formData))
-			
-			action.resetForm({
-				location: '',
-				caption: '',
-			})
-			handleClose()
+			try {
+				const result = await dispatch(createPost(formData))
+				if (createPost.fulfilled.match(result)) {
+					action.resetForm({
+						location: '',
+						caption: '',
+					})
+					handleClose()
+				}
+			} finally {
+				action.setSubmitting(false)
+			}
 		},
 	})
 
@@ -58,21 +69,31 @@ function UploadPostForm(props) {
 
 	const showCroppedImage = async () => {
 		try {
-			const croppedImage = await getCroppedImg(image, croppedAreaPixels)
-			setCroppedImage(croppedImage)
-			setStep(2)
+			const cropped = await getCroppedImg(image, croppedAreaPixels)
+			if (!cropped?.blob) {
+				toast.error('Could not crop image. Please try again.')
+				return false
+			}
+			setCroppedImage(cropped)
+			return true
 		} catch (e) {
 			console.error(e)
+			toast.error('Could not crop image. Please try again.')
+			return false
 		}
 	}
 
-	const nextStep = () => {
+	const nextStep = async () => {
 		if (step === 1) {
-			showCroppedImage()
+			const ok = await showCroppedImage()
+			if (ok) {
+				setStep(2)
+			}
+			return
 		}
 
-		if (step < 3) {
-			setStep(prevStep => prevStep + 1)
+		if (step === 2) {
+			setStep(3)
 		}
 	}
 
@@ -132,10 +153,10 @@ function UploadPostForm(props) {
 						{step === 3 && 'Create Post'}
 					</Typography>
 					<Typography
-						onClick={nextStep}
+						onClick={step < 3 ? nextStep : undefined}
 						color='primary'
 						sx={{
-							cursor: 'pointer',
+							cursor: step < 3 ? 'pointer' : 'default',
 						}}
 					>
 						{step < 3 ? (
@@ -145,10 +166,12 @@ function UploadPostForm(props) {
 								style={{
 									background: 'none',
 									border: 'none',
-									cursor: 'pointer',
+									cursor: formik.isSubmitting ? 'default' : 'pointer',
+									opacity: formik.isSubmitting ? 0.5 : 1,
 									padding: 0,
 								}}
 								type='submit'
+								disabled={formik.isSubmitting}
 							>
 								<Typography color='primary'>Share</Typography>
 							</button>
